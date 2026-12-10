@@ -1,0 +1,230 @@
+
+name: Git 2.34.1 for Debian 11
+
+on:
+  workflow_dispatch:
+
+jobs:
+  binary-release-linux:
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Download Git source
+        run: |
+          curl -fL --retry 3 \
+            https://www.kernel.org/pub/software/scm/git/git-2.34.1.tar.gz \
+            -o git-2.34.1.tar.gz
+
+      - name: Create Debian build script
+        run: |
+          cat > build.sh <<'SCRIPT'
+          #!/bin/bash
+          set -euo pipefail
+
+          cat > /etc/apt/sources.list <<'APT'
+          deb http://deb.debian.org/debian bullseye main
+          deb http://archive.debian.org/debian-archive/debian-security bullseye-security main
+          APT
+
+          apt-get -o Acquire::Check-Valid-Until=false update
+
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential \
+            debhelper \
+            dpkg-dev \
+            fakeroot \
+            gettext \
+            zlib1g-dev \
+            libssl-dev \
+            libcurl4-gnutls-dev \
+            libexpat1-dev \
+            libpcre2-dev \
+            liberror-perl \
+            perl \
+            ca-certificates
+
+          cd /work
+          tar xf git-2.34.1.tar.gz
+          cd git-2.34.1
+
+          mkdir -p debian
+          echo 10 > debian/compat
+
+          cat > debian/control <<'CONTROL'
+          Source: git
+          Section: vcs
+          Priority: optional
+          Maintainer: Local Build <root@localhost>
+          Build-Depends: debhelper (>= 10), zlib1g-dev, libssl-dev, libcurl4-gnutls-dev, libexpat1-dev, libpcre2-dev, gettext
+          Standards-Version: 4.5.1
+
+          Package: git
+          Architecture: any
+          Depends: ${shlibs:Depends}, ${misc:Depends}, perl, liberror-perl
+          Suggests: git-man
+          Description: Git distributed version control system
+           Git 2.34.1 compiled for Debian 11 Bullseye.
+           Uses the standard Debian Git filesystem layout.
+          CONTROL
+
+          cat > debian/changelog <<CHANGELOG
+          git (1:2.34.1-0deb11local1) bullseye; urgency=medium
+
+            * Build Git 2.34.1 for Debian 11.
+
+           -- Local Build <root@localhost>  $(date -R)
+          CHANGELOG
+
+          cp COPYING debian/copyright
+
+          cat > debian/rules <<'RULES'
+          #!/usr/bin/make -f
+
+          GIT_OPTS = \
+            prefix=/usr \
+            gitexecdir=lib/git-core \
+            sysconfdir=/etc \
+            template_dir=share/git-core/templates \
+            perllibdir=/usr/share/perl5 \
+            NO_TCLTK=YesPlease \
+            NO_GITWEB=YesPlease \
+            USE_LIBPCRE2=YesPlease
+
+          %:
+          	dh $@
+
+          override_dh_auto_configure:
+
+          override_dh_auto_build:
+          	$(MAKE) -j$(shell nproc) $(GIT_OPTS)
+
+          override_dh_auto_install:
+          	$(MAKE) $(GIT_OPTS) \
+          	  DESTDIR=$(CURDIR)/debian/git install
+
+          override_dh_auto_test:
+          RULES
+
+          chmod +x debian/rules
+
+          dpkg-buildpackage -b -us -uc
+
+          mkdir -p /work/output
+          cp /work/git_2.34.1-0deb11local1_amd64.deb \
+            /work/output/
+          SCRIPT
+
+          chmod +x build.sh
+
+      - name: Build inside Debian 11
+        run: |
+          mkdir -p output
+
+          docker run --rm \
+            --platform linux/amd64 \
+            -v "$PWD:/work" \
+            -w /work \
+            debian:bullseye \
+            bash /work/build.sh
+
+      - name: Test installation
+        run: |
+          docker run --rm \
+            --platform linux/amd64 \
+            -v "$PWD/output:/work:ro" \
+            debian:bullseye \
+            bash -euxc '
+              cat > /etc/apt/sources.list <<EOF
+          deb http://deb.debian.org/debian bullseye main
+          deb http://archive.debian.org/debian-archive/debian-security bullseye-security main
+          EOF
+
+              apt-get -o Acquire::Check-Valid-Until=false update
+
+              apt-get install -y git
+              git --version
+
+              apt-get install -y /work/git_*_amd64.deb
+
+              test "$(git --version)" = "git version 2.34.1"
+              test "$(git --exec-path)" = "/usr/lib/git-core"
+              test -x /usr/bin/git
+              test -d /usr/share/git-core/templates
+
+              git --version
+              git --exec-path
+              git --html-path
+              ldd /usr/bin/git
+
+              mkdir /tmp/testrepo
+              cd /tmp/testrepo
+              git init
+
+              git -c user.name=Test \
+                  -c user.email=test@example.com \
+                  commit --allow-empty -m test
+
+              git fsck
+            '
+
+      - name: Upload binary package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: git-2.34.1-debian11-amd64
+          path: output/*.deb
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  publish-release:
+    runs-on: ubuntu-24.04
+
+    needs:
+      - binary-release-linux
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download binary package artifacts
+        uses: actions/download-artifact@v6
+        with:
+          name: git-2.34.1-debian11-amd64
+          path: dist
+
+      - name: Generate checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum *.deb > checksum.txt
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v2.34.1-debian11
+          name: Git 2.34.1 for Debian 11
+          body: |
+            Git 2.34.1 for Debian 11 (Bullseye, amd64).
+
+            - Compatible with glibc 2.31.
+            - Preserves Debian's standard installation paths and configuration.
+            - Supports Forgejo 13+ Git version requirements.
+
+            **Installation**
+
+            ```bash
+            sha256sum -c checksum.txt
+            sudo dpkg -i git_*.deb
+            ```
+          generate_release_notes: false
+          draft: false
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.deb
+            dist/checksum.txt
