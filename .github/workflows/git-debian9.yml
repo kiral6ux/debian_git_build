@@ -25,6 +25,7 @@ jobs:
 
           cat > /etc/apt/sources.list <<'APT'
           deb http://archive.debian.org/debian stretch main
+          deb http://archive.debian.org/debian-security stretch/updates main
           APT
 
           apt-get -o Acquire::Check-Valid-Until=false update
@@ -48,6 +49,7 @@ jobs:
           tar xf git-2.34.1.tar.gz
           cd git-2.34.1
           mkdir -p debian
+          echo 10 > debian/compat
 
           cat > debian/control <<'CONTROL'
           Source: git
@@ -124,22 +126,37 @@ jobs:
             debian:stretch \
             bash /work/build.sh
 
+      
       - name: Test installation
         run: |
           docker run --rm \
             --platform linux/amd64 \
-            -v "$PWD:/work:ro" \
+            -v "$PWD/output:/work:ro" \
             debian:stretch \
             bash -euxc '
-              dpkg -i /work/output/git_*_amd64.deb
+              cat > /etc/apt/sources.list <<EOF
+          deb http://archive.debian.org/debian stretch main
+          deb http://archive.debian.org/debian-security stretch/updates main
+          EOF
 
+              apt-get -o Acquire::Check-Valid-Until=false update
+
+              # 先安装 Debian 9 原生 Git
+              apt-get install -y git
               git --version
 
-              test "$(git --exec-path)" = "/usr/lib/git-core"
-              test "$(git --list-cmds=builtins | wc -l)" -gt 0
+              # 测试实际升级
+              apt-get install -y /work/git_*_amd64.deb
 
+              test "$(git --version)" = "git version 2.34.1"
+              test "$(git --exec-path)" = "/usr/lib/git-core"
               test -x /usr/bin/git
               test -d /usr/share/git-core/templates
+
+              git --version
+              git --exec-path
+              git --html-path
+              ldd /usr/bin/git
 
               mkdir /tmp/testrepo
               cd /tmp/testrepo
@@ -147,9 +164,7 @@ jobs:
               git -c user.name=Test \
                   -c user.email=test@example.com \
                   commit --allow-empty -m test
-
               git fsck
-              ldd /usr/bin/git
             '
 
       - name: Upload DEB
