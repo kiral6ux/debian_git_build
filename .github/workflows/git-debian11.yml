@@ -211,7 +211,6 @@ jobs:
 
             - Compatible with glibc 2.31.
             - Preserves Debian's standard installation paths and configuration.
-            - Supports Forgejo 13+ Git version requirements.
 
             **Installation**
 
