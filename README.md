@@ -72,7 +72,6 @@ Compatibility with other Forgejo runtime requirements must be verified separatel
 
 - [Git](https://git-scm.com/)
 - [Debian](https://www.debian.org/)
-- [Forgejo](https://forgejo.org/)
 
 ## Security Notice
 
