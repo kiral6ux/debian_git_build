@@ -1,0 +1,160 @@
+
+name: Git 2.34.1 for Debian 9
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download Git source
+        shell: bash
+        run: |
+          curl -fL --retry 3 \
+            https://www.kernel.org/pub/software/scm/git/git-2.34.1.tar.gz \
+            -o git-2.34.1.tar.gz
+
+      - name: Create Debian build script
+        shell: bash
+        run: |
+          cat > build.sh <<'SCRIPT'
+          #!/bin/bash
+          set -euo pipefail
+
+          cat > /etc/apt/sources.list <<'APT'
+          deb http://archive.debian.org/debian stretch main
+          APT
+
+          apt-get -o Acquire::Check-Valid-Until=false update
+
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential \
+            debhelper \
+            dpkg-dev \
+            fakeroot \
+            gettext \
+            zlib1g-dev \
+            libssl-dev \
+            libcurl4-gnutls-dev \
+            libexpat1-dev \
+            libpcre2-dev \
+            liberror-perl \
+            perl \
+            ca-certificates
+
+          cd /work
+          tar xf git-2.34.1.tar.gz
+          cd git-2.34.1
+          mkdir -p debian
+
+          cat > debian/control <<'CONTROL'
+          Source: git
+          Section: vcs
+          Priority: optional
+          Maintainer: Local Build <root@localhost>
+          Build-Depends: debhelper (>= 10), zlib1g-dev, libssl-dev, libcurl4-gnutls-dev, libexpat1-dev, libpcre2-dev, gettext
+          Standards-Version: 3.9.8
+
+          Package: git
+          Architecture: any
+          Depends: ${shlibs:Depends}, ${misc:Depends}, perl, liberror-perl
+          Suggests: git-man
+          Description: Git distributed version control system
+           Git 2.34.1 compiled for Debian 9 Stretch.
+           Uses the standard Debian Git filesystem layout.
+          CONTROL
+
+          cat > debian/changelog <<'CHANGELOG'
+          git (1:2.34.1-0deb9local1) stretch; urgency=medium
+
+            * Build Git 2.34.1 for Debian 9.
+
+           -- Local Build <root@localhost>  Tue, 01 Dec 2026 00:00:00 +0000
+          CHANGELOG
+
+          cp COPYING debian/copyright
+
+          cat > debian/rules <<'RULES'
+          #!/usr/bin/make -f
+
+          GIT_OPTS = \
+            prefix=/usr \
+            gitexecdir=lib/git-core \
+            sysconfdir=/etc \
+            template_dir=share/git-core/templates \
+            perllibdir=/usr/share/perl5 \
+            NO_TCLTK=YesPlease \
+            NO_GITWEB=YesPlease \
+            USE_LIBPCRE2=YesPlease
+
+          %:
+          	dh $@
+
+          override_dh_auto_configure:
+
+          override_dh_auto_build:
+          	$(MAKE) -j2 $(GIT_OPTS)
+
+          override_dh_auto_install:
+          	$(MAKE) $(GIT_OPTS) \
+          	  DESTDIR=$(CURDIR)/debian/git install
+
+          override_dh_auto_test:
+          RULES
+
+          chmod +x debian/rules
+
+          dpkg-buildpackage -b -us -uc
+
+          mkdir -p /work/output
+          cp /work/git_*_amd64.deb /work/output/
+          SCRIPT
+
+          chmod +x build.sh
+
+      - name: Build inside Debian 9
+        run: |
+          mkdir -p output
+          docker run --rm \
+            --platform linux/amd64 \
+            -v "$PWD:/work" \
+            -w /work \
+            debian:stretch \
+            bash /work/build.sh
+
+      - name: Test installation
+        run: |
+          docker run --rm \
+            --platform linux/amd64 \
+            -v "$PWD:/work:ro" \
+            debian:stretch \
+            bash -euxc '
+              dpkg -i /work/output/git_*_amd64.deb
+
+              git --version
+
+              test "$(git --exec-path)" = "/usr/lib/git-core"
+              test "$(git --list-cmds=builtins | wc -l)" -gt 0
+
+              test -x /usr/bin/git
+              test -d /usr/share/git-core/templates
+
+              mkdir /tmp/testrepo
+              cd /tmp/testrepo
+              git init
+              git -c user.name=Test \
+                  -c user.email=test@example.com \
+                  commit --allow-empty -m test
+
+              git fsck
+              ldd /usr/bin/git
+            '
+
+      - name: Upload DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: git-2.34.1-debian9-amd64
+          path: output/*.deb
+          retention-days: 30
