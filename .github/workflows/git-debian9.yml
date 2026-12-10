@@ -203,6 +203,19 @@ jobs:
           with:
             tag_name: v2.34.1-debian9
             name: Git 2.34.1 for Debian 9
+            body: |
+              Git 2.34.1 for Debian 9 (Stretch, amd64).
+  
+              - Compatible with glibc 2.24.
+              - Preserves Debian's standard installation paths and configuration.
+              - Supports Forgejo 13+ Git version requirements.
+
+              **Installation**
+
+              ```bash
+              sha256sum -c checksum.txt
+              sudo dpkg -i git_*.deb
+              ```
             draft: false
             prerelease: false
             make_latest: true
