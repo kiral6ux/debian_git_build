@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-binary-linux:
     runs-on: ubuntu-24.04
 
     steps:
@@ -167,9 +167,48 @@ jobs:
               git fsck
             '
 
-      - name: Upload DEB
+      - name: Upload binary package artifacts
         uses: actions/upload-artifact@v4
         with:
           name: git-2.34.1-debian9-amd64
           path: output/*.deb
+          if-no-files-found: error
           retention-days: 30
+          compression-level: 0
+
+  publish-release:
+      runs-on: ubuntu-24.04
+  
+      needs:
+        - build-binary-linux
+  
+      permissions:
+        contents: write
+  
+      steps:
+        - name: Download binary package artifacts
+          uses: actions/download-artifact@v6
+          with:
+            name: git-2.34.1-debian9-amd64
+            path: dist
+  
+        - name: Generate checksums
+          run: |
+            set -euo pipefail
+            cd dist
+            sha256sum *.deb > checksum.txt
+  
+        - name: Upload release assets
+          uses: softprops/action-gh-release@v3
+          with:
+            tag_name: v2.34.1-debian9
+            name: Git 2.34.1 for Debian 9
+            draft: false
+            prerelease: false
+            make_latest: true
+            overwrite_files: true
+            fail_on_unmatched_files: true
+            files: |
+              dist/*.deb
+              dist/checksum.txt
+              
