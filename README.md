@@ -87,4 +87,4 @@ Git and its corresponding distributed binaries remain licensed under GPL-2.0-onl
 
 ## Disclaimer
 
-This is an independent packaging project and is not affiliated with or endorsed by the Git, Debian, or Forgejo projects.
+This is an independent packaging project and is not affiliated with or endorsed by the Git, Debian.
