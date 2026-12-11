@@ -53,6 +53,20 @@ jobs:
           mkdir -p debian
           echo 10 > debian/compat
 
+          cat > debian/git-prompt.completion <<'PROMPT'
+          # In git versions < 1.7.12, this shell library was part of the
+          # git completion script.
+          #
+          # Some users rely on the __git_ps1 function becoming available
+          # when bash-completion is loaded.  Continue to load this library
+          # at bash-completion startup for now, to ease the transition to a
+          # world order where the prompt function is requested separately.
+          #
+          if [[ -e /usr/lib/git-core/git-sh-prompt ]]; then
+          	. /usr/lib/git-core/git-sh-prompt
+          fi
+          PROMPT
+
           cat > debian/control <<'CONTROL'
           Source: git
           Section: vcs
@@ -105,6 +119,15 @@ jobs:
           	$(MAKE) $(GIT_OPTS) \
           	  DESTDIR=$(CURDIR)/debian/git install
 
+            install -Dm644 contrib/completion/git-completion.bash \
+          	  debian/git/usr/share/bash-completion/completions/git
+          
+          	install -Dm644 contrib/completion/git-prompt.sh \
+          	  debian/git/usr/lib/git-core/git-sh-prompt
+          
+          	install -Dm644 debian/git-prompt.completion \
+          	  debian/git/etc/bash_completion.d/git-prompt
+
           override_dh_auto_test:
           RULES
 
@@ -153,6 +176,15 @@ jobs:
               test "$(git --exec-path)" = "/usr/lib/git-core"
               test -x /usr/bin/git
               test -d /usr/share/git-core/templates
+
+              test -f /etc/bash_completion.d/git-prompt
+              test -f /usr/lib/git-core/git-sh-prompt
+              test -f /usr/share/bash-completion/completions/git
+
+              source /etc/bash_completion.d/git-prompt
+              declare -F __git_ps1
+
+              dpkg-query -W -f="\${Conffiles}\n" git
 
               git --version
               git --exec-path
