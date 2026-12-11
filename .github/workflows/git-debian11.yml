@@ -223,7 +223,7 @@ jobs:
       - name: Download binary package artifacts
         uses: actions/download-artifact@v8
         with:
-          name: git-2.34.1-debian11-amd64
+          pattern: "*.deb"
           path: dist
           merge-multiple: true
 
