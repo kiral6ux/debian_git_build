@@ -205,12 +205,10 @@ jobs:
       - name: Upload binary package artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: git-2.34.1-debian11-amd64
           path: output/*.deb
           archive: false
           if-no-files-found: error
           retention-days: 30
-          compression-level: 0
 
   publish-release:
     runs-on: ubuntu-24.04
