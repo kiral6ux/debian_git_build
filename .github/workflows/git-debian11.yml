@@ -203,10 +203,11 @@ jobs:
             '
 
       - name: Upload binary package artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: git-2.34.1-debian11-amd64
           path: output/*.deb
+          archive: false
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
@@ -222,10 +223,11 @@ jobs:
 
     steps:
       - name: Download binary package artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: git-2.34.1-debian11-amd64
           path: dist
+          merge-multiple: true
 
       - name: Generate checksums
         run: |
