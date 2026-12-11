@@ -119,12 +119,12 @@ jobs:
           	$(MAKE) $(GIT_OPTS) \
           	  DESTDIR=$(CURDIR)/debian/git install
 
-            install -Dm644 contrib/completion/git-completion.bash \
+          	install -Dm644 contrib/completion/git-completion.bash \
           	  debian/git/usr/share/bash-completion/completions/git
-          
+
           	install -Dm644 contrib/completion/git-prompt.sh \
           	  debian/git/usr/lib/git-core/git-sh-prompt
-          
+
           	install -Dm644 debian/git-prompt.completion \
           	  debian/git/etc/bash_completion.d/git-prompt
 
